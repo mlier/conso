@@ -113,7 +113,7 @@ library
 
     -- Other library packages from which modules are imported.
     build-depends:
-          base >=4.17.2.1
+          base >=4.17 && <5
         , time
         , time-locale-compat
         , soap
@@ -173,7 +173,7 @@ executable conso-elec-sge
 
     -- Other library packages from which modules are imported.
     build-depends:
-          base >=4.17.2.1
+          base >=4.17 && <5
         , conso-elec-sge
         , text
         , bytestring
@@ -238,7 +238,7 @@ test-suite conso-elec-sge-test
 
     -- Test dependencies.
     build-depends:
-          base >=4.17.2.1
+          base >=4.17 && <5
         , conso-elec-sge
         , hspec
         , hspec-discover
