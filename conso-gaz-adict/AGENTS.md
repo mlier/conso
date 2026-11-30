@@ -6,9 +6,12 @@ This file provides guidance to coding systems when working with code in this rep
 
 ```bash
 # Compilation
-cabal build                            # tout
-cabal build lib:conso-gaz-adict        # bibliothèque seule
-cabal build exe:conso-gaz-adict        # exécutable seul
+cabal build all --project-file=cabal.fast.project # Utilisation de la compilation rapide 
+cabal build                                       # tout
+cabal build lib:conso-gaz-adict                   # bibliothèque seule
+cabal build exe:conso-gaz-adict                   # exécutable seul
+
+# Utilisation de hlint pour vérifier le code après compilation
 
 # Tests
 cabal test --test-show-details=direct  # tous les tests avec sortie

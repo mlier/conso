@@ -11,7 +11,7 @@ Client SOAP pour les webservices Enedis SGE (Système de Gestion des Échanges).
 ## Build
 
 ```bash
-cabal build exe:conso-elec-sge    # CLI principale
+cabal build exe:conso-elec-sge     # CLI principale
 cabal build exe:manage-rfiles      # Utilitaire de déchiffrement/chargement R-files
 cabal test conso-elec-sge-test     # Suite de tests hspec
 ```

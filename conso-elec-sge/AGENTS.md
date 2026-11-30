@@ -5,6 +5,8 @@ This file provides guidance to coding systems when working with code in this rep
 ## Commands
 
 ```bash
+cabal build all --project-file=cabal.fast.project # Utilisation de la compilation rapide
+
 # Build library + executable
 cabal build exe:conso-elec-sge
 
@@ -26,6 +28,7 @@ cabal run conso-elec-sge -- info --point <PRM> --autorisation --xml
 # Verbose mode (logs request/response)
 CONSO_VERBOSE=1 cabal run conso-elec-sge -- info --point <PRM> --autorisation
 ```
+# Utilisation de hlint pour vérifier le code après compilation
 
 ## Architecture
 

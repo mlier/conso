@@ -234,9 +234,9 @@ renderDenivele (Just dp) =
         Nothing  -> []
         Just cts ->
             let classes = denivelePuissancesClassesTemporellesType_classeTemporelle cts
-            in if null classes then []
-               else [ field "Dénivélé puissances"
-                        (intercalate " | " $ map renderClasseTemporelle classes) ]
+            in [ field "Dénivélé puissances"
+                   (intercalate " | " $ map renderClasseTemporelle classes)
+               | not (null classes) ]
 
 renderClasseTemporelle :: DenivelePuissancesClasseTemporelleType -> String
 renderClasseTemporelle ct =

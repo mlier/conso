@@ -1,9 +1,11 @@
 {-# OPTIONS_GHC -Wno-orphans #-}
+{-# LANGUAGE TupleSections #-}
 
 module Display.MesuresDisplay () where
 
 import           Brick
 import           Data.List       (nub, sortBy)
+import           Data.Maybe      (fromMaybe)
 import           Data.Ord        (comparing)
 import qualified Data.Map.Strict as Map
 import qualified Data.Ord        as Ord
@@ -29,7 +31,7 @@ instance Renderable ConsulterMesuresResponseType where
                         (consulterMesuresResponseType_seriesMesuresDateesGrilleTurpe resp)
             frn   = maybe [] seriesMesuresDateesType_serie
                         (consulterMesuresResponseType_seriesMesuresDateesGrilleFrn resp)
-            labeled = map (\s -> (TURPE, s)) turpe ++ map (\s -> (FRN, s)) frn
+            labeled = map (TURPE,) turpe ++ map (FRN,) frn
         in if null labeled
            then ustr "(aucune donnée)"
            else vBox
@@ -114,11 +116,11 @@ renderSep colWs =
 
 renderRow :: [ColKey] -> [Int] -> PivotMap -> RowKey -> Widget ()
 renderRow cols colWs pivot (d, f) =
-    let cells = maybe Map.empty id (Map.lookup (d, f) pivot)
+    let cells = fromMaybe Map.empty (Map.lookup (d, f) pivot)
     in ustr $
        rpad periodeW (d ++ "\x2192" ++ f) ++
        concatMap (\(c, w) ->
-           " | " ++ lpad w (maybe "" id (Map.lookup c cells))
+           " | " ++ lpad w (fromMaybe "" (Map.lookup c cells))
        ) (zip cols colWs)
 
 renderLegende :: [(GrilleLabel, SerieMesuresDateesType)] -> Widget ()
