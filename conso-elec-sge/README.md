@@ -2,11 +2,21 @@
 
 Client SOAP pour les webservices Enedis SGE (Système de Gestion des Échanges). Ce client fournit une interface en ligne de commande (CLI) avec affichage TUI (Text user interface). Ce client permet d'obtenir tous les types de données de consommation des points de consommation d'électricité gérés par Enedis.
 
+Le paquet contient :
+
+| Composant | Rôle |
+|-----------|------|
+| bibliothèque `conso-elec-sge` | client SOAP des webservices SGE (`src/`) et gestion des fichiers Rxx (`Rfiles/`) |
+| `conso-elec-sge` | CLI + TUI des webservices (`app/`) |
+| `manage-rfiles` | téléchargement SFTP et déchiffrement des fichiers Rxx (`app-rfiles/`) |
+| `conso-elec-sge-test` | tests d'intégration hspec (voir [`test/README.md`](test/README.md)) |
+
 ## Prérequis
 
-- GHC 9.6+, cabal
+- GHC compatible `base >= 4.17` (GHC 9.4+), cabal
 - Un contrat Enedis Tiers et donc les certificats TLS client Enedis (`.pem`) déposés dans `~/.conso/`
 - Accès réseau aux URLs SGE Enedis (production et/ou homologation)
+- Pour `manage-rfiles` : un accès SFTP aux fichiers Enedis et la commande système `unzip`
 
 ## Build
 
@@ -15,6 +25,14 @@ cabal build exe:conso-elec-sge     # CLI principale
 cabal build exe:manage-rfiles      # Utilitaire de déchiffrement/chargement R-files
 cabal test conso-elec-sge-test     # Suite de tests hspec
 ```
+
+Compilation rapide (sans optimisation, pour le développement) :
+
+```bash
+cabal build all --project-file=cabal.fast.project
+```
+
+Après compilation, vérifier le code avec `hlint src app app-rfiles`.
 
 ## Configuration
 
@@ -44,6 +62,8 @@ sge:
       codePostal:                       "xxxxx"
       codeInseeCommune:                 "xxxxx"
 ```
+
+Pour `manage-rfiles`, ajouter le nœud `rfiles:` (voir [Fichiers Rxx](#fichiers-rxx--manage-rfiles)).
 
 ## Utilisation
 
@@ -219,6 +239,78 @@ conso-elec-sge arreter --point <PRM> --service <ID> [-s <ID2> ...]
 
 ---
 
+## Fichiers Rxx — `manage-rfiles`
+
+Les demandes `m023` et les services d'accès avec `--periodicite` font déposer par Enedis des fichiers chiffrés (`.zip`, comptes rendus `_CR_*.json`) sur un serveur SFTP. `manage-rfiles` les liste, les télécharge et les déchiffre. Les fichiers obtenus (JSON R63–R67, C68) sont ensuite ingérés par `conso-site-db-elec` :
+
+```
+m023 / declarer  →  SFTP Enedis  →  manage-rfiles load  →  manage-rfiles decrypt  →  conso-site-db-elec
+```
+
+### Configuration (`sge.rfiles` dans `~/.conso/conso-env.yaml`)
+
+```yaml
+sge:
+  rfiles:
+    server:
+      server:     "sftp.exemple.fr"
+      port:       22
+      login:      "mon_login"
+      keyFile:    "~/.ssh/id_ed25519"    # clé SSH (clé publique attendue dans <keyFile>.pub)
+      passphrase: ""
+      password:   "..."                  # si pas de clé (sinon omettre)
+      knownHosts: "~/.ssh/known_hosts"
+      remoteDir:  "c5"                   # répertoire source sur le serveur (défaut : racine)
+      archiveDir: "archive"              # destination de --archive, sur le serveur
+    local:
+      dir: "~/.conso/rfiles"             # destination locale des téléchargements
+    decrypt:
+      zipAes128Key:     "<32 caractères hexa>"
+      zipAes128IV:      "<32 caractères hexa>"
+      zipAes256Key:     "<64 caractères hexa>"
+      zipAesSwitchDate: "YYYYMMDD"       # bascule AES-128 → AES-256
+```
+
+Authentification SFTP : clé SSH (`keyFile`), sinon mot de passe (`password`).
+
+### Commandes
+
+```bash
+cabal run manage-rfiles -- <commande> [options]
+```
+
+| Commande | Description |
+|----------|-------------|
+| `ls` | Liste le répertoire racine du serveur (un niveau) |
+| `list [-v] [-j N\|tous]` | Liste les `.zip` (et `_CR_*.json`) disponibles, récursivement ; `-v` : taille et date ; `-j` : moins de N jours (défaut 1) |
+| `load [-d DIR] [--archive\|--remove] [-j N\|tous]` | Télécharge dans `local.dir` (ou `DIR`) en conservant l'arborescence ; `--archive` déplace le fichier distant vers `archiveDir`, `--remove` le supprime après vérification de la taille |
+| `decrypt [-d DIR]` | Déchiffre et extrait les `.zip` locaux de `DIR` (défaut : `local.dir`) |
+
+### Déchiffrement
+
+- Fichiers dont la date (`YYYYMMDD` dans le nom) est antérieure à `zipAesSwitchDate` : **AES-128-CBC**, IV statique `zipAes128IV`. Les suivants : **AES-256-CBC**, IV dans les 16 premiers octets du fichier. Sans `zipAesSwitchDate` : tout en AES-128.
+- Les fichiers situés sous un répertoire `fluxr` (publication périodique) sont toujours en AES-256.
+- Le déchiffrement se fait **en place** (le `.zip` chiffré est remplacé), puis `unzip` extrait le contenu. Les ZIP imbriqués (chiffrés ou non) sont traités, jusqu'à trois niveaux.
+- Les comptes rendus `_CR_*.json` chiffrés sont déchiffrés ; ceux déjà en clair sont ignorés.
+
+## Utilisation comme bibliothèque
+
+Les modules de `src/Conso/Fr/Elec/Sge/` sont utilisables directement (c'est ce que fait `conso-site-db-elec`).
+
+- Chaque webservice a un module `MonServiceVN.hs` (`initType` / `initTypeTest` construisent la requête) et un module `MonServiceVNType.hs` (types générés depuis le XSD).
+- `Sge.hs` : `wsRequest` / `xmlRequest` (production) et `wsRequestTest` / `xmlRequestTest` (homologation). `wsRequest*` renvoie `Either (code, libellé) réponse` : `SGT200` = succès, tout autre code SGT est une erreur.
+- Le CLI n'interroge que la **production**. L'homologation est accessible par les tests et par `cabal repl lib:conso-elec-sge` (voir `test/README.md`).
+- `Rfiles/LoadRFiles.hs` (SFTP) et `Rfiles/DecryptRFiles.hs` (AES) sont la bibliothèque de `manage-rfiles`.
+
+## Structure du dépôt
+
+```
+src/   bibliothèque : Sge.hs, un module par webservice, Rfiles/
+app/   CLI conso-elec-sge : Main.hs (options) et Display/ (affichage TUI Brick)
+app-rfiles/   CLI manage-rfiles
+test/  tests hspec (voir test/README.md)
+```
+
 ## Exemples
 
 ```bash
@@ -239,4 +331,9 @@ cabal run conso-elec-sge -- declarer -p 14xxxxxxxxxxxxxx \
 
 # Mode verbose (logs HTTP)
 CONSO_VERBOSE=1 cabal run conso-elec-sge -- lister -p 14xxxxxxxxxxxxxx
+
+# Fichiers Rxx : lister, télécharger puis déchiffrer ceux des 7 derniers jours
+cabal run manage-rfiles -- list -v -j 7
+cabal run manage-rfiles -- load -j 7 --archive
+cabal run manage-rfiles -- decrypt
 ```

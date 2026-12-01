@@ -82,7 +82,15 @@ Commands are organized as: `info`, `recherche`, `mesures`, `mesuresdetail`, `m02
 - Each `*Display.hs` defines an orphan `Renderable` instance for one response type
 - `Renderable.toWidget :: Either (String, String) a -> Widget ()` — Left renders an error box, Right renders the response
 
+### Rfiles / `manage-rfiles` (`src/.../Rfiles/`, `app-rfiles/`)
+
+- `LoadRFiles.hs`: config `sge.rfiles` (`server`/`local`/`decrypt`) + SFTP (`listRFiles`, `loadRFiles`, `lsRFiles`, `PostDownload` = Keep/Archive/Remove)
+- `DecryptRFiles.hs`: AES-128-CBC (static IV, before `zipAesSwitchDate`) or AES-256-CBC (IV in first 16 bytes; always for paths containing `fluxr`); in-place decryption then system `unzip`, nested ZIPs up to 3 levels
+- CLI: `cabal run manage-rfiles -- ls | list | load | decrypt`; user docs in `README.md`
+
 ### Test structure (`test/`)
+
+Full documentation (commands, filters, debugging, conventions): `test/README.md`.
 
 - `Main.hs`: single `{-# OPTIONS_GHC -F -pgmF hspec-discover #-}` line
 - `SpecHelper.hs`: shared helpers — `testPointId`, `pendingOnNetworkError` (skip on network failure but preserve assertion failures), `shouldHaveCode`, `cleanupServices`
