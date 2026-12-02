@@ -6,9 +6,10 @@ module Conso.Fr.Elec.SiteDB.Orchestration.Ingerer
   , PrmIngestionReport(..)
   , PrmInfoC68(..)
   , ingererElec
+  , infoElecPrm
   ) where
 
-import           Control.Exception             (catch, SomeException, displayException)
+import           Control.Exception             (bracket, catch, SomeException, displayException)
 import           Data.Char                     (digitToInt)
 import           Data.Either                   (partitionEithers)
 import           Data.List                     (nub, sortBy)
@@ -23,7 +24,7 @@ import           Data.Time
 import           Data.Time.Format              (parseTimeM, defaultTimeLocale)
 import qualified Data.ByteString               as BS
 
-import           Database.SQLite.Simple        (Connection)
+import           Database.SQLite.Simple        (Connection, close)
 
 import           Conso.Fr.Elec.Sge.Rfiles.LoadRFiles
   ( RFilesConfig(..), PostDownload(..), DayLimit(..), getConfig, loadRFiles )
@@ -365,6 +366,38 @@ hexToBytes []         = BS.empty
 hexToBytes [_]        = BS.empty
 hexToBytes (a:b:rest) =
   BS.cons (fromIntegral (digitToInt a * 16 + digitToInt b)) (hexToBytes rest)
+
+infoElecPrm :: FilePath -> Prm -> SiteId -> IO PrmIngestionReport
+infoElecPrm siteDbDir prm siteId =
+ bracket (openSiteDbElec siteDbDir siteId) close $ \conn -> do
+  today <- utctDay <$> getCurrentTime
+  let start3Ans = addGregorianYearsRollOver (-lookbackEnergiePmax) today
+      start2Ans = addGregorianYearsRollOver (-lookbackCourbes) today
+  dCourbe  <- derniereHorodateCourbe conn
+  dEnergie <- derniereDateEnergie conn
+  dPmax    <- derniereDatePmax conn
+  dIndex   <- derniereHorodateIndex conn
+  trousE <- detectEnergyGaps   conn "CONS" start3Ans today
+  trousP <- detectPmaxGaps     conn "CONS" start3Ans today
+  trousC <- detectCurveDayGaps conn "CONS" start2Ans today
+  mInfoRow <- queryLatestPrmInfo conn
+  arrets   <- queryServiceArrets conn
+  return PrmIngestionReport
+    { prirPrm             = prm
+    , prirFichiersOk      = 0
+    , prirFichiersSkip    = 0
+    , prirErreurs         = []
+    , prirDerniereCourbe  = dCourbe
+    , prirDerniereEnergie = dEnergie
+    , prirDernierePmax    = dPmax
+    , prirDerniereIndex   = dIndex
+    , prirTrousEnergie    = trousE
+    , prirTrousPmax       = trousP
+    , prirTrousCourbes    = trousC
+    , prirInfoC68         = fmap rowToC68Summary mInfoRow
+    , prirServicesArrets  = arrets
+    }
+
 
 rowToC68Summary :: PrmInfoRow -> PrmInfoC68
 rowToC68Summary r = PrmInfoC68

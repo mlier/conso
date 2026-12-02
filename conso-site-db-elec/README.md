@@ -110,3 +110,39 @@ exportCurveCSV  :: Connection -> FilePath -> Maybe Text -> Maybe Text -> Maybe T
 
 exportCurveJSON :: Connection -> Maybe Text -> Maybe Text -> Maybe Text -> IO LBS.ByteString
 ```
+
+## Règles d'ingestion
+
+- **Publications récurrentes** (R63A/B, R64A/B, R66B) : `INSERT OR REPLACE` sur la clé unique ; la dernière version reçue fait foi.
+- **R67** (statuts Initial / Annulé / Rectificatif) : toutes les versions sont conservées, le filtrage se fait à la lecture.
+- **R64** : la hiérarchie contexte → grandeur → calendrier → classe temporelle → valeur est aplatie en une ligne par valeur (cadran totalisateur : `is_totalisateur = 1`).
+- Dates en ISO 8601 (`2022-01-01T15:30:00`, TEXT) ; une transaction par PRM et par fichier ; erreurs remontées via `Either`.
+
+## Faire évoluer le schéma (nouvelle version d'un flux Enedis)
+
+1. Ajouter le champ au type Haskell (`Maybe`, pour la rétrocompatibilité) et à son `FromJSON`.
+2. Ajouter une **nouvelle migration** dans `Storage/Migration.hs` et incrémenter `currentSchemaVersion` : `ALTER TABLE … ADD COLUMN …`, puis mise à jour de `schema_version`. Ne jamais modifier une migration publiée.
+3. Mettre à jour `Storage/Insert.hs` et `Storage/Query.hs`.
+4. Tester sur une base vierge (0 → N) et sur une base existante (N-1 → N).
+
+Pour une restructuration lourde : `RENAME TO _old` → `CREATE TABLE` → `INSERT … SELECT` → `DROP TABLE _old`.
+
+## Références Enedis
+
+| Fichier | Version | Flux |
+|---------|---------|------|
+| `Enedis_SGE_JSON_0510_Flux_R63_v1_2_0.json` | 1.2.0 | R63 |
+| `Enedis_SGE_JSON_0511_Flux_R64_v1_2_1.json` | 1.2.1 | R64 |
+| `Enedis_SGE_JSON_0512_Flux_R65_v1_2_0.json` | 1.2.0 | R65 |
+| `Enedis_SGE_JSON_0513_Flux_R66_v1_2_0.json` | 1.2.0 | R66 |
+| `Enedis_SGE_JSON_0515_Flux_R67_v1_3_0.json` | 1.3.0 | R67 |
+| `Enedis_SGE_JSON_0514_Flux_C68_v1_2_0.json` | 1.2.0 | C68 |
+| `Enedis_SGE_JSON_0532_Flux_R63X_v1_1_0.json` | 1.1.0 | R63A/R63B |
+| `Enedis_SGE_JSON_0533_Flux_R64X_v1_1_0.json` | 1.1.0 | R64A/R64B |
+| `Enedis_SGE_JSON_0534_Flux_R66X_v1_1_0.json` | 1.1.0 | R66B |
+
+Guides : `Enedis_SGE_GUI_0503_Flux_R6X_v1_5_2.pdf` (R63–R67), `Enedis_SGE_GUI_0504_Flux_C68_v1_2_0.pdf` (C68).
+
+## Documentation de conception
+
+Le plan initial (types, schéma, migrations, requêtage, consolidation) est conservé comme référence historique dans [`documentation/plan_enedis_storage.md`](documentation/plan_enedis_storage.md).
