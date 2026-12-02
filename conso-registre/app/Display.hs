@@ -5,16 +5,21 @@ module Display
   , afficherDesinscription
   , afficherIngererGaz
   , afficherIngererElec
+  , GazInfoBilan(..)
+  , afficherInfoSite
   ) where
 
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.UUID as UUID
 import Data.Foldable (forM_)
+import Data.List (intersperse)
+import Data.Maybe (catMaybes)
 import Data.Time (Day, showGregorian, addDays)
 
 import Conso.Fr.SiteDB.Types (SiteId(..), Prm(..), Pce(..), SiteRef(..))
 import Conso.Fr.SiteDB.Orchestration.Types
+import Conso.Fr.Gaz.SiteDB.Types (GazInfosContractuelles(..), GazInfosTechniques(..))
 import Conso.Fr.SiteDB.Orchestration.Desinscription (DesinscriptionResult(..))
 import Conso.Fr.Gaz.SiteDB.Orchestration.Ingerer
   ( IngererGazReport(..), PceIngestionReport(..), TrouBackfill(..) )
@@ -243,3 +248,85 @@ afficherServiceArret s =
 afficherDateElec :: Maybe Text -> String
 afficherDateElec Nothing  = "(aucune donnée)"
 afficherDateElec (Just d) = "[dernière : " <> T.unpack d <> "]"
+
+
+-- ---------------------------------------------------------------------------
+-- Commande info
+
+data GazInfoBilan = GazInfoBilan
+  { gibDerniereConso     :: Maybe Text
+  , gibDerniereConsoInfo :: Maybe Text
+  , gibDerniereInj       :: Maybe Text
+  , gibContractuelles    :: Maybe GazInfosContractuelles
+  , gibTechniques        :: Maybe GazInfosTechniques
+  , gibTrousConso        :: [(Text, Text)]
+  , gibTrousConsoInfo    :: [(Text, Text)]
+  , gibAvecInjections    :: Bool
+  }
+
+afficherInfoSite :: SiteRef -> Maybe PrmIngestionReport -> Maybe GazInfoBilan -> IO ()
+afficherInfoSite site mElec mGaz = do
+  let (SiteId uuid) = srSiteId site
+      prmStr  = maybe "(non rattaché)" (\(Prm t) -> T.unpack t) (srPrm site)
+      pceStr  = maybe "(non rattaché)" (\(Pce t) -> T.unpack t) (srPce site)
+      dateStr = T.unpack (T.take 10 (srCreatedAt site))
+  putStrLn $ "=== Site " <> UUID.toString uuid <> " ==="
+  putStrLn $ "  PRM     : " <> prmStr
+  putStrLn $ "  PCE     : " <> pceStr
+  putStrLn $ "  Créé le : " <> dateStr
+  forM_ mElec afficherInfoElec
+  forM_ mGaz  afficherInfoGaz
+
+afficherInfoElec :: PrmIngestionReport -> IO ()
+afficherInfoElec r = do
+  let Prm prm = prirPrm r
+  putStrLn $ "\n--- Données PRM " <> T.unpack prm <> " ---"
+  forM_ (prirInfoC68 r) afficherInfoC68
+  putStrLn $ "  Courbes (R63) : " <> afficherDateElec (prirDerniereCourbe r)
+  putStrLn $ "  Index   (R64) : " <> afficherDateElec (prirDerniereIndex r)
+  putStrLn $ "  Énergie (R65) : " <> afficherDateElec (prirDerniereEnergie r)
+  putStrLn $ "  Pmax    (R66) : " <> afficherDateElec (prirDernierePmax r)
+  afficherTrousDays "Trous courbes  " (prirTrousCourbes r)
+  afficherTrousDays "Trous énergie  " (prirTrousEnergie r)
+  afficherTrousDays "Trous Pmax     " (prirTrousPmax r)
+  forM_ (prirServicesArrets r) afficherServiceArret
+
+afficherInfoGaz :: GazInfoBilan -> IO ()
+afficherInfoGaz g = do
+  putStrLn "\n--- Données PCE ---"
+  forM_ (gibContractuelles g) afficherContractuelles
+  forM_ (gibTechniques g) afficherTechniquesGaz
+  putStrLn $ "  Consos publiées   : " <> afficherDateElec (gibDerniereConso g)
+  putStrLn $ "  Consos informatives: " <> afficherDateElec (gibDerniereConsoInfo g)
+  putStrLn $ "  Injections        : " <>
+    if gibAvecInjections g
+      then afficherDateElec (gibDerniereInj g)
+      else "non souscrit"
+  afficherTrousGaz "Trous consos pub  " (gibTrousConso g)
+  afficherTrousGaz "Trous consos info " (gibTrousConsoInfo g)
+
+afficherContractuelles :: GazInfosContractuelles -> IO ()
+afficherContractuelles c = do
+  putStrLn "  --- Infos contractuelles ---"
+  forM_ (icTarifAcheminement c) $ \v -> putStrLn $ "    Tarif           : " <> T.unpack v
+  forM_ (icProfilTypeActuel c)  $ \v -> putStrLn $ "    Profil actuel   : " <> T.unpack v
+  forM_ (icCarActuelle c)       $ \v -> putStrLn $ "    CAR actuelle    : " <> T.unpack v
+  forM_ (icCja c)               $ \v -> putStrLn $ "    CJA             : " <> T.unpack v
+
+afficherTechniquesGaz :: GazInfosTechniques -> IO ()
+afficherTechniquesGaz t = do
+  putStrLn "  --- Infos techniques ---"
+  let adresse = mconcat $ intersperse " "
+        $ map T.unpack
+        $ catMaybes [itNumeroRue t, itNomRue t, itCodePostal t, itCommune t]
+  if null adresse
+    then return ()
+    else putStrLn $ "    Adresse         : " <> adresse
+  forM_ (itCodeCalibre t)       $ \v -> putStrLn $ "    Calibre         : " <> T.unpack v
+  forM_ (itMatriculeCompteur t) $ \v -> putStrLn $ "    Compteur        : " <> T.unpack v
+
+afficherTrousGaz :: String -> [(Text, Text)] -> IO ()
+afficherTrousGaz _     [] = return ()
+afficherTrousGaz label ts = do
+  putStrLn $ "  " <> label <> "(" <> show (length ts) <> ") :"
+  forM_ ts $ \(d, f) -> putStrLn $ "    " <> T.unpack d <> " → " <> T.unpack f

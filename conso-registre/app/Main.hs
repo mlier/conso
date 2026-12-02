@@ -3,6 +3,7 @@ module Main where
 
 import Control.Exception (catch, SomeException, displayException, bracket)
 import Data.Maybe (fromMaybe)
+import Data.Time (getCurrentTime, utctDay, addDays)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.UUID as UUID
@@ -14,7 +15,7 @@ import System.FilePath ((</>))
 import Data.List (sortOn)
 import Conso.Fr.SiteDB.Types (SiteId(..), SiteRef(..), Prm(..), Pce(..))
 import Conso.Fr.SiteDB.Registry (withRegistry)
-import Conso.Fr.SiteDB.Registry.Operations (listSites)
+import Conso.Fr.SiteDB.Registry.Operations (listSites, lookupBySiteId)
 import Conso.Fr.SiteDB.Orchestration.Desinscription
   ( DesinscriptionCallbacks(..), supprimerSite )
 
@@ -25,6 +26,7 @@ import Conso.Fr.Elec.SiteDB.Cli
   ( ElecCommand(..), ElecCommandResult(..), ElecRattachement(..)
   , elecInscrirePrmParser, elecSupprimerPrmParser, elecIngererParser
   , runElecCommand )
+import Conso.Fr.Elec.SiteDB.Orchestration.Ingerer (infoElecPrm)
 import qualified Conso.Fr.Elec.SiteDB.Analysis.Aggregate as ElecAgg
 
 import Conso.Fr.Gaz.SiteDB.Orchestration.Adresse (codePostalPce)
@@ -33,11 +35,14 @@ import Conso.Fr.Gaz.SiteDB.Storage.Delete (deleteGazData)
 import Conso.Fr.Gaz.SiteDB.Cli
   ( GazCommand(..), GazCommandResult(..), initSession
   , gazInscrirePceParser, gazSupprimerPceParser, gazIngererParser, runGazCommand )
+import Conso.Fr.Gaz.SiteDB.Storage.Query
+  ( derniereDate, derniereInfosContractuelles, derniereInfosTechniques, detectionTrousContinu )
 import qualified Conso.Fr.Gaz.SiteDB.Analysis.Aggregate as GazAgg
 
 import Display
   ( afficherResultat, afficherSites, afficherDesinscription
-  , afficherIngererGaz, afficherIngererElec )
+  , afficherIngererGaz, afficherIngererElec
+  , GazInfoBilan(..), afficherInfoSite )
 import Display.Histogram (barChart)
 
 
@@ -64,6 +69,7 @@ data Command
   | CmdGaz  GazCommand
   | CmdSupprimerTout SiteId
   | CmdAffiche AfficheCommand
+  | CmdInfoSite SiteId
 
 data Periode = Par5Min | Par10Min | Par15Min | Par30Min | ParHeure
              | ParJour | ParSemaine | ParMois | ParAn
@@ -142,6 +148,41 @@ runCommand configDir prod verbose siteDbDir (CmdGaz cmd) = do
 
 runCommand _ _ _ siteDbDir (CmdAffiche cmd) =
   runAfficheCommand siteDbDir cmd
+
+runCommand configDir _ _ siteDbDir (CmdInfoSite siteId) =
+  withRegistry configDir $ \regConn -> do
+    mSite <- lookupBySiteId regConn siteId
+    site  <- maybe (fail $ "Site non trouvé : " <> show siteId) return mSite
+
+    mElec <- case srPrm site of
+      Nothing  -> return Nothing
+      Just prm -> Just <$> infoElecPrm siteDbDir prm siteId
+
+    mGaz <- case srPce site of
+      Nothing -> return Nothing
+      Just _  -> Just <$> bracket (openSiteDbGaz siteDbDir siteId) close (\conn -> do
+        today <- utctDay <$> getCurrentTime
+        let start3 = T.pack (show (addDays (-1095) today))
+            end    = T.pack (show today)
+        dC  <- derniereDate conn "gaz_conso" "fin"
+        dCI <- derniereDate conn "gaz_conso_informative" "fin"
+        dI  <- derniereDate conn "gaz_injection" "fin"
+        cont <- derniereInfosContractuelles conn
+        tech <- derniereInfosTechniques conn
+        tC  <- detectionTrousContinu conn start3 end "gaz_conso"
+        tCI <- detectionTrousContinu conn start3 end "gaz_conso_informative"
+        return GazInfoBilan
+          { gibDerniereConso     = dC
+          , gibDerniereConsoInfo = dCI
+          , gibDerniereInj       = dI
+          , gibContractuelles    = cont
+          , gibTechniques        = tech
+          , gibTrousConso        = tC
+          , gibTrousConsoInfo    = tCI
+          , gibAvecInjections    = srGazAvecInjections site
+          })
+
+    afficherInfoSite site mElec mGaz
 
 runCommand configDir prod verbose siteDbDir (CmdSupprimerTout siteId) = do
   let callbacks = DesinscriptionCallbacks
@@ -252,7 +293,8 @@ globalParser = GlobalOpts
     <> command "inscrire"  (info (inscrireParser  <**> helper)   (progDesc "Inscrire un PRM ou PCE"))
     <> command "supprimer" (info (supprimerParser <**> helper)   (progDesc "Supprimer un PRM, PCE ou site"))
     <> command "ingerer"   (info (ingererParser   <**> helper)   (progDesc "Ingérer les données depuis les APIs"))
-    <> command "afficher"   (info (afficheParser   <**> helper)   (progDesc "Afficher des données sous forme de graphique"))
+    <> command "afficher"  (info (afficheParser   <**> helper)   (progDesc "Afficher des données sous forme de graphique"))
+    <> command "info"      (info (infoSiteParser   <**> helper)   (progDesc "Afficher le bilan d'un site (lecture seule)"))
     )
 
 inscrireParser :: Parser Command
@@ -275,6 +317,9 @@ supprimerParser = subparser
   <> command "pce"  (info (CmdGaz  <$> gazSupprimerPceParser  <**> helper) (progDesc "Suppression données gaz"))
   <> command "tout" (info (CmdSupprimerTout <$> uuidArg "UUID du site à supprimer entièrement" <**> helper) (progDesc "Suppression complète du site (arrêt SGE si PRM + suppression fichier .db)"))
   )
+
+infoSiteParser :: Parser Command
+infoSiteParser = CmdInfoSite <$> uuidArg "UUID du site"
 
 uuidArg :: String -> Parser SiteId
 uuidArg h = argument (eitherReader parseUUID) (metavar "UUID" <> help h)

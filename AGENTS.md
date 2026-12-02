@@ -47,4 +47,4 @@ cabal clean
 
 ## Configuration partagée
 
-Tous les packages lisent `~/.conso/conso-env.yaml`. Les bases SQLite sont dans `~/.conso/` (`registry.db` + `{uuid}.db` par site).
+Tous les packages lisent `~/.conso/conso-env.yaml`. Les bases SQLite sont dans `~/.conso/` : `registry.db` + `sites/{uuid}.db` par site.

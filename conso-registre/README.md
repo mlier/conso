@@ -22,6 +22,18 @@ Options globales :
 | `--sandbox` | Utiliser serveurs sandbox/homologation (défaut : production) |
 | `-v`, `--verbose` | Afficher le détail des appels API |
 
+Les options globales se placent **avant** la commande (`conso-registre --sandbox inscrire …`).
+
+## Stockage
+
+Tout est sous le répertoire de configuration (`~/.conso` par défaut) :
+
+| Chemin | Contenu |
+|--------|---------|
+| `conso-env.yaml` | Configuration des API (SGE, ADICT, SFTP Rfiles) |
+| `registry.db` | Registre central : correspondance PRM / PCE → UUID de site |
+| `sites/<uuid>.db` | Base SQLite des données d'un site (élec et/ou gaz) |
+
 ---
 
 ## Commandes
@@ -29,10 +41,15 @@ Options globales :
 ### `lister` — Lister les sites inscrits
 
 ```bash
-conso-registre lister
+conso-registre lister [--par uuid|prm|pce|date] [--chercher TERME]
 ```
 
 Affiche la table `UUID | PRM | PCE` de tous les sites du registre.
+
+| Option | Description |
+|--------|-------------|
+| `--par CHAMP` | Tri : `uuid`, `prm`, `pce` ou `date` (défaut : `date`) |
+| `--chercher TERME` | Ne garder que les sites dont l'UUID, le PRM ou le PCE contient `TERME` (insensible à la casse) |
 
 ---
 
@@ -42,7 +59,7 @@ Affiche la table `UUID | PRM | PCE` de tous les sites du registre.
 
 ```bash
 conso-registre inscrire prm <PRM> \
-    --type CDC|IDX|ENERGIE|PMAX|ITC [-t ...] \
+    --type CDC|IDX|ENERGIE|PMAX [-t ...] \
     (--nom NOM | --denomination RAISON_SOCIALE) \
     [--pce PCE [--force]] \
     [--site UUID [--force]]
@@ -50,7 +67,7 @@ conso-registre inscrire prm <PRM> \
 
 | Option | Description |
 |--------|-------------|
-| `--type TYPE` (requis, répétable) | Types de flux : `CDC`, `IDX`, `ENERGIE`, `PMAX`, `ITC` |
+| `-t`, `--type TYPE` (requis, répétable) | Types de flux : `CDC`, `IDX`, `ENERGIE`, `PMAX` |
 | `--nom NOM` | Personne physique (exclusif avec `--denomination`) |
 | `--denomination TEXT` | Personne morale |
 | `--pce PCE` | Rattacher au site du PCE existant |
@@ -88,18 +105,24 @@ conso-registre inscrire pce <PCE> \
 
 ```bash
 conso-registre ingerer elec \
-    [--prm PRM [-p PRM ...]]
+    [--prm PRM [--prm PRM ...]] \
+    [--jours N] [--archive | --supprimer]
 ```
 
 | Option | Description |
 |--------|-------------|
 | `--prm PRM` (répétable) | Filtrer sur ce(s) PRM uniquement (défaut : tous) |
+| `--jours N` | Ne traiter que les fichiers des N derniers jours (défaut : tous) |
+| `--archive` | Archiver les fichiers sur le serveur SFTP après téléchargement |
+| `--supprimer` | Supprimer les fichiers du serveur SFTP après téléchargement |
+
+Sans `--archive` ni `--supprimer`, les fichiers sont conservés sur le serveur.
 
 #### `ingerer gaz` — Données GRDF ADICT
 
 ```bash
 conso-registre ingerer gaz \
-    [--pce PCE [-p PCE ...]]
+    [--pce PCE [--pce PCE ...]]
 ```
 
 | Option | Description |
@@ -132,6 +155,45 @@ Arrête le service SGE si un PRM est présent, supprime le fichier `.db` et l'en
 
 ---
 
+### `info` — Bilan d'un site (lecture seule)
+
+```bash
+conso-registre info <UUID>
+```
+
+Affiche, sans appeler d'API :
+- le PRM, le PCE et la date de création du site ;
+- pour l'électricité : informations C68, dates des dernières courbes (R63), index (R64), énergies (R65) et Pmax (R66), trous détectés, arrêts de service ;
+- pour le gaz : informations contractuelles et techniques, dates des dernières consommations publiées, informatives et injections, trous de consommation sur 3 ans.
+
+---
+
+### `afficher` — Histogrammes dans le terminal
+
+```bash
+conso-registre afficher elec <energie|courbe|pmax|index> UUID --debut AAAA-MM-JJ --fin AAAA-MM-JJ [--par GRANULARITE]
+conso-registre afficher gaz  <conso|conso-info|injection> UUID --debut AAAA-MM-JJ --fin AAAA-MM-JJ [--par GRANULARITE]
+```
+
+| Sous-commande | Données |
+|---------------|---------|
+| `elec energie` | Énergies quotidiennes (Wh) |
+| `elec courbe` | Courbe de charge agrégée (Wh) |
+| `elec pmax` | Puissance maximale (VA) |
+| `elec index` | Index : delta entre relevés (Wh) |
+| `gaz conso` | Consommations publiées (kWh) |
+| `gaz conso-info` | Consommations informatives (kWh) |
+| `gaz injection` | Injections (kWh) |
+
+| Option | Description |
+|--------|-------------|
+| `--debut DATE`, `--fin DATE` (requis) | Période, format `YYYY-MM-DD` |
+| `--par GRANULARITE` | `5min`, `10min`, `15min`, `30min`, `heure`, `jour`, `semaine`, `mois`, `an` (défaut : `mois`) |
+
+Pour le gaz, les granularités inférieures au jour sont ramenées à `jour`, et `semaine` à `mois`.
+
+---
+
 ## Exemples
 
 ```bash
@@ -148,6 +210,19 @@ cabal run conso-registre -- --sandbox inscrire pce 14yyyyyyyyyyyyyy \
 
 # Ingérer toutes les données élec
 cabal run conso-registre -- ingerer elec
+
+# Ingérer les fichiers des 7 derniers jours et les archiver sur le serveur
+cabal run conso-registre -- ingerer elec --jours 7 --archive
+
+# Bilan d'un site
+cabal run conso-registre -- info 550e8400-e29b-41d4-a716-446655440000
+
+# Courbe de charge d'un site, par jour
+cabal run conso-registre -- afficher elec courbe 550e8400-e29b-41d4-a716-446655440000 \
+    --debut 2025-01-01 --fin 2025-02-01 --par jour
+
+# Sites dont le PRM ou le PCE contient « 1234 », triés par PRM
+cabal run conso-registre -- lister --chercher 1234 --par prm
 
 # Ingérer gaz pour deux PCE spécifiques
 cabal run conso-registre -- ingerer gaz --pce 14yyy --pce 14zzz

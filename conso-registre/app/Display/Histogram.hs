@@ -42,4 +42,4 @@ thinLabels pairs
     step = max 1 (n `div` 10)
 
 intFormatter :: LabelFormatter
-intFormatter _ _ val = runFormatter FormatComma val
+intFormatter _ _ = runFormatter FormatComma
