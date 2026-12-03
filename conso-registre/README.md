@@ -171,8 +171,8 @@ Affiche, sans appeler d'API :
 ### `afficher` — Histogrammes dans le terminal
 
 ```bash
-conso-registre afficher elec <energie|courbe|pmax|index> UUID --debut AAAA-MM-JJ --fin AAAA-MM-JJ [--par GRANULARITE]
-conso-registre afficher gaz  <conso|conso-info|injection> UUID --debut AAAA-MM-JJ --fin AAAA-MM-JJ [--par GRANULARITE]
+conso-registre afficher elec <energie|courbe|pmax|index> UUID [--debut AAAA-MM-JJ --fin AAAA-MM-JJ] [--par GRANULARITE]
+conso-registre afficher gaz  <conso|conso-info|injection> UUID [--debut AAAA-MM-JJ --fin AAAA-MM-JJ] [--par GRANULARITE]
 ```
 
 | Sous-commande | Données |
@@ -187,8 +187,17 @@ conso-registre afficher gaz  <conso|conso-info|injection> UUID --debut AAAA-MM-J
 
 | Option | Description |
 |--------|-------------|
-| `--debut DATE`, `--fin DATE` (requis) | Période, format `YYYY-MM-DD` |
-| `--par GRANULARITE` | `5min`, `10min`, `15min`, `30min`, `heure`, `jour`, `semaine`, `mois`, `an` (défaut : `mois`) |
+| `--debut DATE`, `--fin DATE` | Période, format `YYYY-MM-DD` ; à indiquer ensemble, ou aucun des deux |
+| `--par GRANULARITE` | `5min`, `10min`, `15min`, `30min`, `heure`, `jour`, `semaine`, `mois`, `an` (défaut : `mois` avec dates, sinon voir ci-dessous) |
+
+**Sans dates**, la commande affiche les dernières données **présentes en base** (et non celles qui précèdent la date du jour, car Enedis et GRDF publient avec du retard) :
+
+| Données | Fenêtre par défaut | Granularité par défaut |
+|---------|--------------------|------------------------|
+| `elec energie`, `elec pmax`, `elec index`, `gaz …` | 30 derniers jours (jusqu'à la dernière date disponible) | `jour` |
+| `elec courbe` | 24 h se terminant à la dernière horodate (48 points) | `30min` |
+
+`--par` reste utilisable sans dates (il change la granularité sur la même fenêtre). Sans aucune donnée en base, la commande affiche « (aucune donnée) ».
 
 Pour le gaz, les granularités inférieures au jour sont ramenées à `jour`, et `semaine` à `mois`.
 
@@ -216,6 +225,10 @@ cabal run conso-registre -- ingerer elec --jours 7 --archive
 
 # Bilan d'un site
 cabal run conso-registre -- info 550e8400-e29b-41d4-a716-446655440000
+
+# Pmax des 30 derniers jours disponibles, courbe des dernières 24 h
+cabal run conso-registre -- afficher elec pmax 550e8400-e29b-41d4-a716-446655440000
+cabal run conso-registre -- afficher elec courbe 550e8400-e29b-41d4-a716-446655440000
 
 # Courbe de charge d'un site, par jour
 cabal run conso-registre -- afficher elec courbe 550e8400-e29b-41d4-a716-446655440000 \

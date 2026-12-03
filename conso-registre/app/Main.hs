@@ -2,12 +2,15 @@
 module Main where
 
 import Control.Exception (catch, SomeException, displayException, bracket)
-import Data.Maybe (fromMaybe)
-import Data.Time (getCurrentTime, utctDay, addDays)
+import Data.Maybe (fromMaybe, isNothing)
+import Data.Time
+  ( Day, UTCTime, getCurrentTime, utctDay, addDays
+  , parseTimeM, formatTime, defaultTimeLocale, showGregorian )
+import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds, posixSecondsToUTCTime)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.UUID as UUID
-import Database.SQLite.Simple (close)
+import Database.SQLite.Simple (Connection, close)
 import Options.Applicative
 import System.Directory (getHomeDirectory)
 import System.FilePath ((</>))
@@ -21,6 +24,8 @@ import Conso.Fr.SiteDB.Orchestration.Desinscription
 
 import Conso.Fr.Elec.SiteDB.Orchestration.Adresse (codePostalPrm, arreterServicesSge)
 import Conso.Fr.Elec.SiteDB.Storage.Connection (openSiteDbElec)
+import Conso.Fr.Elec.SiteDB.Storage.Query
+  ( derniereHorodateCourbe, derniereHorodateIndex, derniereDateEnergie, derniereDatePmax )
 import Conso.Fr.Elec.SiteDB.Storage.Delete (deleteElecData)
 import Conso.Fr.Elec.SiteDB.Cli
   ( ElecCommand(..), ElecCommandResult(..), ElecRattachement(..)
@@ -78,8 +83,8 @@ data ElecSousType = ElecEnergie | ElecCourbe | ElecPmax | ElecIndex
 data GazSousType  = GazConso | GazConsoInfo | GazInjection
 
 data AfficheCommand
-  = AfficheElec ElecSousType SiteId Periode Text Text
-  | AfficheGaz  GazSousType  SiteId Periode Text Text
+  = AfficheElec ElecSousType SiteId (Maybe Periode) (Maybe Text) (Maybe Text)
+  | AfficheGaz  GazSousType  SiteId (Maybe Periode) (Maybe Text) (Maybe Text)
 
 
 -- ---------------------------------------------------------------------------
@@ -196,32 +201,105 @@ runCommand configDir prod verbose siteDbDir (CmdSupprimerTout siteId) = do
 
 
 runAfficheCommand :: FilePath -> AfficheCommand -> IO ()
-runAfficheCommand siteDbDir (AfficheElec sous siteId periode deb fin) =
+runAfficheCommand siteDbDir (AfficheElec sous siteId mPeriode mDeb mFin) =
   bracket (openSiteDbElec siteDbDir siteId) close $ \conn -> do
-    let p = toElecPeriode periode
-    rows <- case sous of
-      ElecEnergie -> ElecAgg.aggregateEnergy     conn "CONS" "EA" p deb fin
-      ElecCourbe  -> do
-        rowsBest <- ElecAgg.aggregateCurve conn "CONS" "PA" "BEST" p deb fin
-        if null rowsBest
-          then ElecAgg.aggregateCurve conn "CONS" "PA" "BRUT" p deb fin
-          else return rowsBest
-      ElecPmax    -> ElecAgg.aggregatePmax       conn "PMA" p deb fin
-      ElecIndex   -> ElecAgg.aggregateIndexDelta conn "EA"  p deb fin
-    let title = elecTitle sous <> " — " <> deb <> " → " <> fin
-    let lbl = shortenLabel periode
-    barChart title [(lbl (ElecAgg.agPeriode r), ElecAgg.agSomme r) | r <- rows]
+    explicites <- datesExplicites mDeb mFin
+    fenetre    <- maybe (fenetreElecParDefaut conn sous) (return . Just) explicites
+    case fenetre of
+      Nothing -> putStrLn "(aucune donnée)"
+      Just (deb, fin) -> do
+        let periode = fromMaybe (periodeParDefaut (isNothing explicites) sous) mPeriode
+            p = toElecPeriode periode
+        rows <- case sous of
+          ElecEnergie -> ElecAgg.aggregateEnergy     conn "CONS" "EA" p deb fin
+          ElecCourbe  -> do
+            rowsBest <- ElecAgg.aggregateCurve conn "CONS" "PA" "BEST" p deb fin
+            if null rowsBest
+              then ElecAgg.aggregateCurve conn "CONS" "PA" "BRUT" p deb fin
+              else return rowsBest
+          ElecPmax    -> ElecAgg.aggregatePmax       conn "PMA" p deb fin
+          ElecIndex   -> ElecAgg.aggregateIndexDelta conn "EA"  p deb fin
+        let title = elecTitle sous <> " — " <> deb <> " → " <> fin
+        let lbl = shortenLabel periode
+        barChart title [(lbl (ElecAgg.agPeriode r), ElecAgg.agSomme r) | r <- rows]
 
-runAfficheCommand siteDbDir (AfficheGaz sous siteId periode deb fin) =
+runAfficheCommand siteDbDir (AfficheGaz sous siteId mPeriode mDeb mFin) =
   bracket (openSiteDbGaz siteDbDir siteId) close $ \conn -> do
-    let p = toGazPeriode periode
-    rows <- case sous of
-      GazConso     -> GazAgg.aggregateGazConso     conn p deb fin
-      GazConsoInfo -> GazAgg.aggregateGazConsoInfo  conn p deb fin
-      GazInjection -> GazAgg.aggregateGazInjection  conn p deb fin
-    let title = gazTitle sous <> " — " <> deb <> " → " <> fin
-    let lbl = shortenLabel periode
-    barChart title [(lbl (GazAgg.gazAgPeriode r), GazAgg.gazAgSomme r) | r <- rows]
+    explicites <- datesExplicites mDeb mFin
+    fenetre    <- maybe (fenetreGazParDefaut conn sous) (return . Just) explicites
+    case fenetre of
+      Nothing -> putStrLn "(aucune donnée)"
+      Just (deb, fin) -> do
+        let periode = fromMaybe (maybe ParJour (const ParMois) explicites) mPeriode
+            p = toGazPeriode periode
+        rows <- case sous of
+          GazConso     -> GazAgg.aggregateGazConso     conn p deb fin
+          GazConsoInfo -> GazAgg.aggregateGazConsoInfo  conn p deb fin
+          GazInjection -> GazAgg.aggregateGazInjection  conn p deb fin
+        let title = gazTitle sous <> " — " <> deb <> " → " <> fin
+        let lbl = shortenLabel periode
+        barChart title [(lbl (GazAgg.gazAgPeriode r), GazAgg.gazAgSomme r) | r <- rows]
+
+-- | Dates données sur la ligne de commande : les deux ou aucune.
+datesExplicites :: Maybe Text -> Maybe Text -> IO (Maybe (Text, Text))
+datesExplicites (Just d) (Just f) = return (Just (d, f))
+datesExplicites Nothing  Nothing  = return Nothing
+datesExplicites _        _        =
+  fail "Indiquer --debut et --fin ensemble, ou aucun des deux (dernières données par défaut)"
+
+-- | Granularité par défaut : avec dates explicites le mois (comportement historique),
+--   sans dates la courbe de charge au pas de 30 min et le reste au jour.
+periodeParDefaut :: Bool -> ElecSousType -> Periode
+periodeParDefaut False _          = ParMois
+periodeParDefaut True  ElecCourbe = Par30Min
+periodeParDefaut True  _          = ParJour
+
+-- | Nombre de jours affichés par défaut (dernière date incluse).
+joursParDefaut :: Integer
+joursParDefaut = 30
+
+-- | Fenêtre par défaut des données électricité, calculée à partir de la dernière donnée en base :
+--   30 jours (énergie, Pmax, index) ou 24 h (courbe de charge, 48 points de 30 min).
+fenetreElecParDefaut :: Connection -> ElecSousType -> IO (Maybe (Text, Text))
+fenetreElecParDefaut conn sous = case sous of
+  ElecEnergie -> fenetreJours 0 id               <$> derniereDateEnergie conn
+  ElecPmax    -> fenetreJours 0 finDeJour        <$> derniereDatePmax conn
+  ElecIndex   -> fenetreJours 1 finDeJour        <$> derniereHorodateIndex conn
+  ElecCourbe  -> fenetre24h                      <$> derniereHorodateCourbe conn
+
+-- | Idem pour le gaz : 30 derniers jours.
+fenetreGazParDefaut :: Connection -> GazSousType -> IO (Maybe (Text, Text))
+fenetreGazParDefaut conn sous =
+  fenetreJours 0 finDeJour <$> derniereDate conn table "debut"
+  where
+    table = case sous of
+      GazConso     -> "gaz_conso"
+      GazConsoInfo -> "gaz_conso_informative"
+      GazInjection -> "gaz_injection"
+
+finDeJour :: Text -> Text
+finDeJour d = d <> "T23:59:59"
+
+-- | @fenetreJours extra fin dernier@ : de (dernier jour − 29 − extra) au dernier jour.
+--   @extra = 1@ pour les index (un delta nécessite le relevé précédent).
+fenetreJours :: Integer -> (Text -> Text) -> Maybe Text -> Maybe (Text, Text)
+fenetreJours extra fin mDernier = do
+  dernier <- mDernier
+  jour    <- parseTimeM True defaultTimeLocale "%Y-%m-%d" (T.unpack (T.take 10 dernier)) :: Maybe Day
+  let debut = addDays (negate (joursParDefaut - 1 + extra)) jour
+  return (T.pack (showGregorian debut), fin (T.pack (showGregorian jour)))
+
+-- | 24 h se terminant à la dernière horodate : 48 tranches de 30 min, de la tranche
+--   contenant la dernière horodate (incluse) en remontant de 47 tranches.
+fenetre24h :: Maybe Text -> Maybe (Text, Text)
+fenetre24h mDernier = do
+  dernier <- mDernier
+  t       <- parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S" (T.unpack dernier) :: Maybe UTCTime
+  let tranche   = 1800 :: Integer
+      secondes  = floor (utcTimeToPOSIXSeconds t) :: Integer
+      debTranche = (secondes `div` tranche - 47) * tranche
+  return (fmtHorodate (posixSecondsToUTCTime (fromInteger debTranche)), fmtHorodate t)
+  where fmtHorodate = T.pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S"
 
 toElecPeriode :: Periode -> ElecAgg.AggregationPeriod
 toElecPeriode Par5Min    = ElecAgg.Par5Min
@@ -363,12 +441,11 @@ gazSousParser sous = AfficheGaz sous
   <*> dateOption "debut" "Date de début (YYYY-MM-DD)"
   <*> dateOption "fin"   "Date de fin (YYYY-MM-DD)"
 
-periodeOption :: Parser Periode
-periodeOption = option (eitherReader parsePeriode)
+periodeOption :: Parser (Maybe Periode)
+periodeOption = optional $ option (eitherReader parsePeriode)
   (  long "par"
   <> metavar "GRANULARITE"
-  <> value ParMois
-  <> help "Granularité : 5min, 10min, 15min, 30min, heure, jour, semaine, mois, an (défaut : mois)"
+  <> help "Granularité : 5min, 10min, 15min, 30min, heure, jour, semaine, mois, an (défaut : mois avec dates, sinon jour ; 30min pour la courbe)"
   )
   where
     parsePeriode "5min"    = Right Par5Min
@@ -382,5 +459,5 @@ periodeOption = option (eitherReader parsePeriode)
     parsePeriode "an"      = Right ParAn
     parsePeriode s         = Left $ "Granularité invalide : " <> s <> " (5min|10min|15min|30min|heure|jour|semaine|mois|an)"
 
-dateOption :: String -> String -> Parser Text
-dateOption l h = strOption (long l <> metavar "DATE" <> help h)
+dateOption :: String -> String -> Parser (Maybe Text)
+dateOption l h = optional (strOption (long l <> metavar "DATE" <> help (h <> " — à indiquer avec l'autre date ; sans dates : 30 derniers jours (courbe : 24 h)")))
