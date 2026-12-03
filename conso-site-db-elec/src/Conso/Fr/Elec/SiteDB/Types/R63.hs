@@ -83,8 +83,8 @@ instance FromJSON GrandeurR63 where
 -- | Parse un objet @mesure@ R63 depuis le JSON (utilisé par l'instance 'FromJSON' de 'FluxR63').
 parseMesureR63 :: Value -> Parser MesureR63
 parseMesureR63 = withObject "MesureR63" $ \o ->
-  MesureR63
-    <$> (PrmId <$> o .: "idPrm")
+  MesureR63 . PrmId
+    <$> o .: "idPrm"
     <*> o .: "etapeMetier"
     <*> parsePeriode o
     <*> o .: "modeCalcul"

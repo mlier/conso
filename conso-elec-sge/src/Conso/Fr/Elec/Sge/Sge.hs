@@ -213,7 +213,10 @@ sgeXmlRequest :: (RequestType a, Show a) => Bool -> a -> IO String
 sgeXmlRequest prod req = do
     envSge <- getEnvSge prod
     let creq = createConfigReq
-    let xml = PP.render . P.content . head . elementToXMLRequest creq $ req
+    xmlElem <- case elementToXMLRequest creq req of
+        (e:_) -> return e
+        []    -> ioError (userError "sgeXmlRequest : la requête n'a produit aucun élément XML")
+    let xml = PP.render (P.content xmlElem)
     let (X.Document _ u _) = X.parseText_ X.def $ L.pack xml
     let xmlConduit =  node . X.NodeElement $ u
     soapRequest envSge (urlSge creq) (soapAction creq) xmlConduit

@@ -1,5 +1,4 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE LambdaCase #-}
 {-|
 Module      : Conso.Fr.Elec.SiteDB.Types.R65
 Description : Types pour les énergies quotidiennes Enedis (flux R65)
@@ -56,13 +55,6 @@ data FluxR65 = FluxR65
 
 -- ---------------------------------------------------------------------------
 -- Instances FromJSON
-
-instance FromJSON GrandeurPhysiqueEnergie where
-  parseJSON = withText "GrandeurPhysiqueEnergie" $ \case
-    "EA"  -> pure GP_EA_E
-    "ERI" -> pure GP_ERI_E
-    "ERC" -> pure GP_ERC_E
-    _     -> pure GP_EA_E   -- fallback : on stocke la valeur brute dans GrandeurR65.gr65Unite
 
 instance FromJSON PointEnergie where
   parseJSON = withObject "PointEnergie" $ \o -> do

@@ -4,7 +4,7 @@ module Conso.Fr.Gaz.SiteDB.Orchestration.Inscription
   ) where
 
 import Control.Monad (when)
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time
@@ -159,7 +159,7 @@ declarerAcces session pceT cp mEmail accord avecInj = do
   result <- declarerDroitAcces session pceT demande
   return $ case result of
     Left err -> Left (show err)
-    Right da -> Right (maybe "(aucun id)" id (rda_id_droit_acces da))
+    Right da -> Right (fromMaybe "(aucun id)" (rda_id_droit_acces da))
   where
     (nomTitulaire, raisonSociale) = case accord of
       AccordNom nom        -> (Just nom, Nothing)

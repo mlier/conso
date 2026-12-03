@@ -117,9 +117,6 @@ greenC = col "\ESC[32m"
 magentaC :: String -> String
 magentaC = col "\ESC[35m"
 
-cyanC :: String -> String
-cyanC = col "\ESC[36m"
-
 col :: String -> String -> String
 col c s = c ++ s ++ "\ESC[0m"
 

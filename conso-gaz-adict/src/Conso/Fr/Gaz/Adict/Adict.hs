@@ -57,7 +57,7 @@ import           Control.Concurrent.MVar
 import           Control.Exception                              ( try, SomeException )
 import           Control.Monad                                  ( when )
 import           Control.Monad.Trans.Except                    ( runExceptT, ExceptT )
-import           Data.Maybe                                     ( mapMaybe )
+import           Data.Maybe                                     ( fromMaybe, mapMaybe )
 import           Data.Aeson
 import qualified Data.Aeson.KeyMap                              as KM
 import qualified Data.ByteString.Lazy                           as LBS
@@ -308,7 +308,7 @@ fetchToken mgr cfg =
                 Left  e   -> return $ Left (AuthError (T.pack (show e)))
                 Right tok -> do
                     now <- getCurrentTime
-                    let expIn     = maybe 3600 id (expiresIn tok)
+                    let expIn     = fromMaybe 3600 (expiresIn tok)
                     let expiresAt = addUTCTime (fromIntegral (expIn - 100)) now
                     return $ Right TokenState
                         { tokenValue     = atoken (accessToken tok)

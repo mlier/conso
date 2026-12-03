@@ -76,8 +76,8 @@ resolveRattPrm (Just (ERSite u f)) = case UUID.fromString u of
 
 elecInscrirePrmParser :: Parser ElecCommand
 elecInscrirePrmParser = ElecInscrirePrm
-  <$> (InscriptionPrmParams
-        <$> (T.pack <$> argument str (metavar "PRM" <> help "Identifiant PRM (14 chiffres)"))
+  <$> (InscriptionPrmParams . T.pack
+        <$> argument str (metavar "PRM" <> help "Identifiant PRM (14 chiffres)")
         <*> some (option (eitherReader parseTypeFlux)
               (long "type" <> short 't' <> metavar "CDC|IDX|ENERGIE|PMAX"
                <> help "Type de flux (répétable, au moins un)"))

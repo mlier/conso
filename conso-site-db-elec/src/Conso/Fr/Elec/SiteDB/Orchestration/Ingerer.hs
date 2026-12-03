@@ -311,7 +311,9 @@ envoyerGroupe
   -> ((Text, Day, Day), (Text, [Prm]))
   -> IO [BackfillBatch]
 envoyerGroupe siteDbDir prmsSites ((typeCode, debut, fin), (flux, prms)) = do
-  case lookupSiteId (head prms) prmsSites of
+  case prms of
+   [] -> return []
+   (premier:_) -> case lookupSiteId premier prmsSites of
     Nothing     -> return []
     Just siteId -> do
       conn <- openSiteDbElec siteDbDir siteId

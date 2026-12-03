@@ -1,4 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
 {-|
 Module      : Conso.Fr.Gaz.SiteDB.Storage.Connection
 Description : Connexion SQLite d'un site avec schéma gaz appliqué

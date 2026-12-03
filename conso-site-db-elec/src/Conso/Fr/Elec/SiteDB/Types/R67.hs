@@ -129,8 +129,8 @@ instance FromJSON ContexteR67 where
 -- | Parse un objet @mesure@ R67 depuis le JSON.
 parseMesureR67 :: Value -> Parser MesureR67
 parseMesureR67 = withObject "MesureR67" $ \o ->
-  MesureR67
-    <$> (PrmId <$> o .: "idPrm")
+  MesureR67 . PrmId
+    <$> o .: "idPrm"
     <*> parsePeriode o
     <*> o .: "contexte"
 

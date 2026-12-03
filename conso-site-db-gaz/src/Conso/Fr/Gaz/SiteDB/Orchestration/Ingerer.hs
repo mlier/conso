@@ -1,4 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TupleSections #-}
 module Conso.Fr.Gaz.SiteDB.Orchestration.Ingerer
   ( IngererGazParams(..)
   , IngererGazReport(..)
@@ -28,7 +29,7 @@ import           Conso.Fr.Gaz.SiteDB.Ingestion.FromApi
 -- ---------------------------------------------------------------------------
 -- Types
 
-data IngererGazParams = IngererGazParams
+newtype IngererGazParams = IngererGazParams
   { igpPceFilter :: Maybe [Pce]  -- ^ Nothing = tous les PCEs du registre
   }
 
@@ -84,14 +85,14 @@ ingererGaz regConn session siteDbDir params = do
   let (erreurs, details) = partitionner resultats
   return $ IngererGazReport (length pcesSites') details erreurs
   where
-    pceAvecSite sr = fmap (\p -> (srSiteId sr, p, srGazAvecInjections sr)) (srPce sr)
+    pceAvecSite sr = fmap (srSiteId sr,, srGazAvecInjections sr) (srPce sr)
 
 comblerTrous
   :: (Text -> Text -> IO (Either Text Int))
   -> [(Text, Text)]
   -> IO [TrouBackfill]
-comblerTrous ingerer trous =
-  mapM (\(d1, d2) -> TrouBackfill d1 d2 <$> ingerer d1 d2) trous
+comblerTrous ingerer =
+  mapM (\(d1, d2) -> TrouBackfill d1 d2 <$> ingerer d1 d2)
 
 partitionner :: [Either (Pce, Text) PceIngestionReport]
              -> ([(Pce, Text)], [PceIngestionReport])
@@ -121,8 +122,7 @@ ingererUnPceUnsafe session siteDbDir siteId pce avecInj = do
              else ingererConsosPubliees session conn pce debutPub  today
   rInfo <- if debutInfo >= today then return (Right 0)
              else ingererConsosInfos    session conn pce debutInfo today
-  rInj  <- if not avecInj then return (Right 0)
-             else if debutInj >= today then return (Right 0)
+  rInj  <- if not avecInj || debutInj >= today then return (Right 0)
              else ingererInjections session conn pce debutInj today
   rCont <- ingererInfosContractuelles session conn pce
   rTech <- ingererInfosTechniques     session conn pce

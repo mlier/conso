@@ -1,4 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
 {-|
 Module      : Conso.Fr.Gaz.SiteDB.Types
 Description : Types SQLite pour le stockage des données GRDF ADICT

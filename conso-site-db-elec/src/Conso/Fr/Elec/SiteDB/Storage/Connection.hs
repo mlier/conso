@@ -1,4 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
 {-|
 Module      : Conso.Fr.Elec.SiteDB.Storage.Connection
 Description : Connexion SQLite d'un site avec schéma élec appliqué

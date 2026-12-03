@@ -19,8 +19,8 @@ instance Renderable RetourDonneesContractuelles where
     toWidget (Left  err) = renderError err
     toWidget (Right r)   = section "Données contractuelles" lignes
       where
-        lignes = [maybeField "PCE" (fmap (T.unpack . id_pce) (rdc_pce r))]
-              ++ maybe [] renderContrat (rdc_donnees r)
+        lignes = maybeField "PCE" (fmap (T.unpack . id_pce) (rdc_pce r))
+               : maybe [] renderContrat (rdc_donnees r)
 
 renderContrat :: DonneesContractuelles -> [Widget ()]
 renderContrat dc =
@@ -61,8 +61,8 @@ instance Renderable RetourDonneesTechniques where
     toWidget (Left  err) = renderError err
     toWidget (Right r)   = section "Données techniques" lignes
       where
-        lignes = [maybeField "PCE" (fmap (T.unpack . id_pce) (rdt_pce r))]
-              ++ maybe [] renderTech (rdt_donnees r)
+        lignes = maybeField "PCE" (fmap (T.unpack . id_pce) (rdt_pce r))
+               : maybe [] renderTech (rdt_donnees r)
 
 renderTech :: DonneesTechniques -> [Widget ()]
 renderTech dt =

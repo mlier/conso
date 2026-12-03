@@ -1,4 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE LambdaCase #-}
 {-|
 Module      : Conso.Fr.Elec.SiteDB.Types.Common
 Description : Types partagés entre tous les modules SgeDB
@@ -352,3 +353,29 @@ parseDayText t =
   case parseTimeM True defaultTimeLocale "%Y-%m-%d" (T.unpack t) of
     Just d  -> pure d
     Nothing -> fail $ "Cannot parse day: " ++ T.unpack t
+
+-- ---------------------------------------------------------------------------
+-- Instances FromJSON (au même endroit que les types, pour éviter les instances orphelines)
+
+instance FromJSON ModePublication where
+  parseJSON = withText "ModePublication" $ \t -> case t of
+    "P" -> pure MpPonctuel
+    "Q" -> pure MpQuotidien
+    "H" -> pure MpHebdomadaire
+    "M" -> pure MpMensuel
+    _   -> fail $ "ModePublication inconnue: " ++ T.unpack t
+
+instance FromJSON GrandeurPhysiqueEnergie where
+  parseJSON = withText "GrandeurPhysiqueEnergie" $ \case
+    "EA"  -> pure GP_EA_E
+    "ERI" -> pure GP_ERI_E
+    "ERC" -> pure GP_ERC_E
+    _     -> pure GP_EA_E   -- fallback : on stocke la valeur brute dans GrandeurR65.gr65Unite
+
+instance FromJSON GrandeurPhysiquePmax where
+  parseJSON = withText "GrandeurPhysiquePmax" $ \case
+    "PMA"  -> pure GP_PMA_MONO
+    "PMA1" -> pure GP_PMA1
+    "PMA2" -> pure GP_PMA2
+    "PMA3" -> pure GP_PMA3
+    _      -> pure GP_PMA_MONO   -- fallback

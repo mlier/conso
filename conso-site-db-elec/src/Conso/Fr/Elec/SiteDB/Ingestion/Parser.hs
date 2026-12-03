@@ -1,4 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
 {-|
 Module      : Conso.Fr.Elec.SiteDB.Ingestion.Parser
 Description : Parser unifié des flux M023 Enedis (JSON → FluxRxx)

@@ -101,14 +101,6 @@ instance FromJSON CodeFlux where
       Just cf -> pure cf
       Nothing -> fail $ "CodeFlux inconnu: " ++ T.unpack t
 
-instance FromJSON ModePublication where
-  parseJSON = withText "ModePublication" $ \t -> case t of
-    "P" -> pure MpPonctuel
-    "Q" -> pure MpQuotidien
-    "H" -> pure MpHebdomadaire
-    "M" -> pure MpMensuel
-    _   -> fail $ "ModePublication inconnue: " ++ T.unpack t
-
 instance FromJSON TypePublication where
   parseJSON = withText "TypePublication" $ \t -> case t of
     "FIL_EAU"  -> pure FilEau
