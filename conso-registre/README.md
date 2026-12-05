@@ -32,7 +32,7 @@ Tout est sous le répertoire de configuration (`~/.conso` par défaut) :
 |--------|---------|
 | `conso-env.yaml` | Configuration des API (SGE, ADICT, SFTP Rfiles) |
 | `registry.db` | Registre central : correspondance PRM / PCE → UUID de site |
-| `sites/<uuid>.db` | Base SQLite des données d'un site (élec et/ou gaz) |
+| `sites/<xx>/<yy>/<uuid>.db` | Base SQLite des données d'un site (élec et/ou gaz), répartie en sous-dossiers selon les 4 premiers caractères de l'UUID |
 
 ---
 

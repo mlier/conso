@@ -1,0 +1,52 @@
+sge:
+  enedis:
+    production:
+      userB2b:    "mon_utilisateur"
+      password:   "mon_mot_de_passe"
+      contractId: "mon_contrat"
+      key:        "cle.pem"          # relatif à ~/.conso/
+      cert:       "cert.pem"
+      url:        "https://..."
+    homologation:
+      userB2b:    "..."
+      password:   "..."
+      contractId: "..."
+      key:        "cle-homo.pem"     # relatif à ~/.conso/
+      cert:       "cert-homo.pem"
+      url:        "https://..."
+    test:
+      pointId:                          "14xxxxxxxxxxxxxx"
+      nomClientFinalOuDenominationSociale: "..."
+      numeroEtNomVoie:                  "..."
+      codePostal:                       "xxxxx"
+      codeInseeCommune:                 "xxxxx"
+  rfiles:
+      server:
+          server: "serveur_ftp" 
+          port: 22 
+          login: "login_ftp" 
+          keyFile: "/vers/cle/ssh"      # optionnel (null si agent SSH ou mot de passe) 
+          passphrase: ""                        # vide si clé sans passphrase
+          password: null                        # optionnel (null si clé SSH)
+          knownHosts: "/Users/<id>/.ssh/known_hosts"
+          remoteDir: "vers/repertoire/de/depot"
+          archiveDir: "vers/repertoire/archive"
+      local:
+          dir: "~/.conso/sge/rfiles"
+      decrypt: 
+          zipAes256Key: "la_cle_enedis"
+
+adict:
+  grdf:
+    sandbox:
+      clientId:     "votre_client_id_sandbox"
+      clientSecret: "votre_secret_sandbox"
+      tokenUrl:     "https://..."
+      adictUrl:     "https://..."
+    production:
+      clientId:     "votre_client_id_prod"
+      clientSecret: "votre_secret_prod"
+      tokenUrl:     "https://..."
+      adictUrl:     "https://..."
+    testData:
+      testPce:      "<PCE_de_test>"  # PCE du jeu de données sandbox

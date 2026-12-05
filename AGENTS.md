@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding systems when working with code in this repository.
 
 ## Monorepo structure
 
@@ -45,6 +45,14 @@ cabal test         # toutes les suites de tests
 cabal clean
 ```
 
+## Commandes disponible dans les bibliothèques
+
+```bash
+# Utilisation de HLS pendant l'écriture
+cabal build all --project-file=cabal.fast.project # Utilisation de la compilation rapide 
+# Utilisation de hlint pour vérifier le code après compilation
+```
+
 ## Configuration partagée
 
-Tous les packages lisent `~/.conso/conso-env.yaml`. Les bases SQLite sont dans `~/.conso/` : `registry.db` + `sites/{uuid}.db` par site.
+Tous les packages lisent `~/.conso/conso-env.yaml`. Les bases SQLite sont dans `~/.conso/` : `registry.db` + `sites/{XX}/{YY}/{uuid}.db` par site (XX et YY = 2 premiers couples de caractères hexadécimaux de l'UUID).
